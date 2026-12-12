@@ -1,6 +1,7 @@
 import { motion, useInView } from 'framer-motion';
 import { useRef, useState } from 'react';
-import { Music, Play, ExternalLink } from 'lucide-react';
+import { Music, Play, ExternalLink, Coins } from 'lucide-react';
+import { Link } from 'react-router';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface Song {
@@ -240,7 +241,7 @@ function VideoCard({ video, index }: { video: Video; index: number }) {
 export default function Entertainment() {
   const { t } = useLanguage();
   const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: '-100px' });
+  const isInView = useInView(ref, { once: true, margin: '0px' });
 
   return (
     <section id="entertainment" className="relative py-20 sm:py-28 lg:py-32">
@@ -269,6 +270,15 @@ export default function Entertainment() {
             <p className="text-base sm:text-lg text-white/50 max-w-2xl mx-auto px-4">
               {t('entertainment.subtitle')}
             </p>
+            <div className="mt-5">
+              <Link
+                to="/earn#music"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-yellow-400/15 hover:bg-yellow-400/25 border border-yellow-400/40 text-yellow-300 text-xs sm:text-sm font-bold transition-colors"
+              >
+                <Coins className="w-4 h-4" />
+                Listen to 1 Song & Earn +2 Free Coins →
+              </Link>
+            </div>
           </motion.div>
 
           {/* Songs Grid */}

@@ -1,9 +1,9 @@
- import Header from '../components/Header';
+import Header from '../components/Header';
 import Footer from '../components/Footer';
-import FloatingCTA from '../components/FloatingCTA';
 import Hero from '../sections/Hero';
 import LogoPortfolio from '../sections/LogoPortfolio';
 import Categories from '../sections/Categories';
+import Latest from '../sections/Latest';
 import Training from '../sections/Training';
 import Podcasts from '../sections/Podcasts';
 import Entertainment from '../sections/Entertainment';
@@ -23,6 +23,9 @@ export default function Home() {
         
         {/* Categories Section */}
         <Categories />
+
+        {/* Live Database Latest & Popular Items Section */}
+        <Latest />
         
         {/* Training Section - Replaces "Latest Insights & Tips" */}
         <Training />
@@ -38,7 +41,6 @@ export default function Home() {
       </main>
       
       <Footer />
-      <FloatingCTA />
     </div>
   );
 }

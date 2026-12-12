@@ -1,0 +1,40 @@
+# Secrets & local helper scripts
+.env
+.env.*
+app/.env
+app/.env.*
+ftp_sync.py
+pull_github.py
+
+# Build outputs, dependencies, caches & logs
+node_modules/
+app/node_modules/
+app/dist/
+app/dist-ssr/
+__pycache__/
+*.pyc
+*.log
+error_log
+.DS_Store
+app/public/dev-sample-flyer.rar
+
+# Ignore raw FTP mirror by default; allowlist ONLY clean, non-secret PHP APIs
+ftp_site/*
+!ftp_site/admin/
+ftp_site/admin/*
+!ftp_site/admin/web_api/
+ftp_site/admin/web_api/*
+!ftp_site/admin/web_api/credits_lib.php
+!ftp_site/admin/web_api/credits_lib_ledger.php
+!ftp_site/admin/web_api/studio_token_lib.php
+!ftp_site/admin/web_api/getItem.php
+!ftp_site/admin/web_api/getStudioTemplate.php
+!ftp_site/admin/web_api/signup.php
+!ftp_site/admin/web_api/getUserAccount.php
+!ftp_site/admin/web_api/bachsCheckout.php
+!ftp_site/admin/web_api/bachsWebhook.php
+!ftp_site/admin/web_api/rewards.php
+!ftp_site/admin/pages/
+ftp_site/admin/pages/*
+!ftp_site/admin/pages/toggle-pricing.php
+!ftp_site/admin/pages/media-items.php

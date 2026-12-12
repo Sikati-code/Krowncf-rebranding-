@@ -10,6 +10,13 @@ export default defineConfig({
   plugins: [inspectAttr(), react(), ogPrerender()],
   server: {
     port: 3000,
+    proxy: {
+      '/kcf-proxy': {
+        target: 'https://krowncf.com',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/kcf-proxy/, ''),
+      },
+    },
   },
   resolve: {
     alias: {

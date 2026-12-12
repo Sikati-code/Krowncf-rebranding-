@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { Download, Loader2, Sparkles, Droplets, RotateCcw, Eye, Coins } from 'lucide-react';
+import { Download, Loader2, Sparkles, Coins, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useUser } from '../contexts/UserContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -14,20 +14,17 @@ interface DownloadButtonProps {
   design: Design;
   /** Opens the credit-pack picker with a localised reason. */
   onNeedCredits: (reason: string, product?: CreditPack['id']) => void;
-  /** Rendered full-width below the two download buttons (the WhatsApp share). */
+  /** Rendered full-width below the download button (the WhatsApp share). */
   shareAction?: ReactNode;
 }
 
-type Busy = 'download' | 'preview' | null;
-
 export default function DownloadButton({ design, onNeedCredits, shareAction }: DownloadButtonProps) {
-  const { user, cleanStatus, recordDownload } = useUser();
-  const { t } = useLanguage();
-  const [busy, setBusy] = useState<Busy>(null);
+  const { user, cleanStatus, recordDownload, spendCreditOnServer } = useUser();
+  const { t, language } = useLanguage();
+  const [busy, setBusy] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const status = cleanStatus(design.id);
 
-  // Previews are always watermarked — fetch the mark ahead of the click.
   useEffect(() => {
     preloadWatermark();
   }, []);
@@ -38,93 +35,81 @@ export default function DownloadButton({ design, onNeedCredits, shareAction }: D
       setIsLoginOpen(true);
       return;
     }
-    const clean = status === 'owned' || status === 'credit';
-    setBusy('download');
+    if (status === 'nocredits') {
+      toast.info(
+        language === 'fr'
+          ? '1 crédit (pièce) est nécessaire pour télécharger ce design.'
+          : '1 credit (coin) is required to download this design.',
+      );
+      onNeedCredits(t('packs.reasonClean'), 'single');
+      return;
+    }
+    setBusy(true);
     try {
+      // Deduct credit atomically in the MySQL ledger before downloading
+      const spend = await spendCreditOnServer(design.id, design.title);
+      if (!spend.allowed) {
+        if (spend.reason === 'signin_required') {
+          setIsLoginOpen(true);
+        } else {
+          toast.info(
+            language === 'fr'
+              ? 'Crédits insuffisants sur votre compte. Achetez un pack de crédits pour continuer.'
+              : 'Insufficient credits on your account. Get a credit pack to continue.',
+          );
+          onNeedCredits(t('packs.reasonClean'), 'single');
+        }
+        return;
+      }
+
       await downloadDesign({
         imageUrl: design.image,
         title: design.title,
         designId: design.id,
-        mode: clean ? 'clean' : 'watermarked',
+        mode: 'clean',
       });
-      recordDownload(design.id, design.title, !clean);
-      if (clean) {
-        const left = status === 'credit' ? user.credits - 1 : user.credits;
-        toast.success(t('download.toastClean'), {
-          icon: <Sparkles className="w-4 h-4 text-yellow-400" />,
-          description: t('download.creditsLeft').replace('{count}', String(left)),
-        });
-      } else {
-        toast(t('download.toastFree'), {
-          icon: <Droplets className="w-4 h-4 text-krown-orange" />,
-          action: { label: t('packs.buy'), onClick: () => onNeedCredits(t('packs.reasonClean')) },
-        });
-      }
+      recordDownload(design.id, design.title, false, spend.credits);
+      toast.success(t('download.toastClean'), {
+        icon: <Sparkles className="w-4 h-4 text-yellow-400" />,
+        description: t('download.creditsLeft').replace('{count}', String(spend.credits)),
+      });
     } catch (error) {
       console.warn('Design download failed:', error);
       toast.error(t('download.toastError'));
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
-  // Direct download of the small watermarked preview: no sign-in, no sheet, no credit.
-  const handlePreview = async () => {
-    if (busy) return;
-    setBusy('preview');
-    try {
-      await downloadDesign({ imageUrl: design.image, title: design.title, designId: design.id, mode: 'preview' });
-      toast.success(t('download.toastPreview'));
-    } catch (error) {
-      console.warn('Preview download failed:', error);
-      toast.error(t('download.toastError'));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const downloadLabel =
-    busy === 'download'
-      ? t('download.processing')
-      : status === 'signin'
-        ? t('download.signin')
-        : status === 'owned'
-          ? t('download.again')
-          : status === 'credit'
-            ? t('download.withCredit')
-            : t('download.cta');
-  const DownloadIcon = busy === 'download' ? Loader2 : status === 'owned' ? RotateCcw : Download;
+  const downloadLabel = busy
+    ? t('download.processing')
+    : status === 'signin'
+      ? t('download.signin')
+      : status === 'owned'
+        ? t('download.again')
+        : status === 'credit'
+          ? t('download.withCredit')
+          : language === 'fr'
+            ? 'Acheter 1 Crédit'
+            : 'Get 1 Credit';
+  const DownloadIcon = busy ? Loader2 : status === 'owned' ? RotateCcw : Download;
 
   return (
     <div className="mb-6 space-y-3">
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={busy !== null}
-          aria-busy={busy === 'download'}
-          aria-describedby={`download-note-${design.id}`}
-          className="min-h-[48px] px-3 py-3.5 bg-gradient-to-r from-krown-red to-krown-orange text-white font-bold rounded-xl hover:scale-[1.03] active:scale-[0.98] transition-transform flex items-center justify-center gap-2 text-sm sm:text-base text-center leading-tight disabled:opacity-70 disabled:cursor-wait disabled:hover:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-krown-black"
-        >
-          <DownloadIcon className={`w-5 h-5 shrink-0 ${busy === 'download' ? 'animate-spin' : ''}`} aria-hidden="true" />
-          {downloadLabel}
-        </button>
-        <button
-          type="button"
-          onClick={handlePreview}
-          disabled={busy !== null}
-          aria-busy={busy === 'preview'}
-          className="min-h-[48px] px-3 py-3.5 border border-white/25 bg-white/5 text-white font-semibold rounded-xl hover:bg-white/10 hover:border-white/40 active:scale-[0.98] transition-all flex items-center justify-center gap-2 text-sm sm:text-base text-center leading-tight disabled:opacity-70 disabled:cursor-wait focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-        >
-          {busy === 'preview' ? (
-            <Loader2 className="w-5 h-5 shrink-0 animate-spin" aria-hidden="true" />
-          ) : (
-            <Eye className="w-5 h-5 shrink-0" aria-hidden="true" />
-          )}
-          {busy === 'preview' ? t('download.processing') : t('download.preview')}
-        </button>
-      </div>
+      {/* Full-width protected download button — no preview download button */}
+      <button
+        type="button"
+        onClick={handleDownload}
+        disabled={busy}
+        aria-busy={busy}
+        aria-describedby={`download-note-${design.id}`}
+        className="w-full min-h-[52px] px-4 py-3.5 bg-gradient-to-r from-krown-red to-krown-orange text-white font-bold rounded-xl hover:scale-[1.02] active:scale-[0.98] transition-transform flex items-center justify-center gap-2 text-sm sm:text-base text-center leading-tight disabled:opacity-70 disabled:cursor-wait disabled:hover:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-krown-black"
+      >
+        <DownloadIcon className={`w-5 h-5 shrink-0 ${busy ? 'animate-spin' : ''}`} aria-hidden="true" />
+        {downloadLabel}
+      </button>
 
+      {/* WhatsApp share for users who want to share without downloading */}
       {shareAction}
 
       <motion.div
@@ -148,8 +133,12 @@ export default function DownloadButton({ design, onNeedCredits, shareAction }: D
             onClick={() => onNeedCredits(t('packs.reasonClean'))}
             className="inline-flex items-center gap-1.5 text-white/50 hover:text-krown-orange transition-colors underline-offset-2 hover:underline"
           >
-            {status === 'signin' ? <Coins className="w-3.5 h-3.5" aria-hidden="true" /> : <Droplets className="w-3.5 h-3.5" aria-hidden="true" />}
-            {status === 'signin' ? t('download.signinNote') : t('download.watermarkNote')}
+            <Coins className="w-3.5 h-3.5 text-yellow-400" aria-hidden="true" />
+            {status === 'signin'
+              ? t('download.signinNote')
+              : language === 'fr'
+                ? '1 crédit requis pour télécharger le fichier complet'
+                : '1 credit required to download the full design file'}
           </button>
         )}
       </motion.div>

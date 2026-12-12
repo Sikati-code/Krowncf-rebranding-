@@ -1,10 +1,12 @@
-// Server-only payment helpers for Paystack (NGN) and Monetbil (XAF, Mobile Money).
+// Server-only payment helpers for Paystack (NGN), Monetbil (XAF, Mobile Money), and Bachs.io.
 // Files under api/_lib are not exposed as routes by Vercel.
 //
-// Required environment variables (Vercel → Project → Settings → Environment Variables):
+// Required environment variables (in .env or Vercel → Project → Settings → Environment Variables):
 //   PAYSTACK_SECRET_KEY       sk_live_… / sk_test_…
 //   MONETBIL_SERVICE_KEY      from https://www.monetbil.com/services
 //   MONETBIL_SERVICE_SECRET   from the same page
+//   BACHS_SECRET_KEY          sk_live_… / sk_sandbox_… from https://app.bachs.io (Developer → API Keys)
+//   BACHS_WEBHOOK_SECRET      optional signing secret from https://app.bachs.io (Developer → Webhooks)
 // Optional:
 //   PUBLIC_SITE_URL           e.g. https://krowncf.com (defaults to the request origin)
 //   MONETBIL_ALLOW_TESTMODE   "true" to accept Monetbil sandbox payments (testing only)
@@ -45,7 +47,8 @@ function env(name: string) {
 export const siteUrl = (request: Request) =>
   (process.env.PUBLIC_SITE_URL || new URL(request.url).origin).replace(/\/+$/, '');
 
-export const newReference = () => `KCF-${Date.now().toString(36).toUpperCase()}-${randomBytes(4).toString('hex').toUpperCase()}`;
+export const newReference = () =>
+  `KCF-${Date.now().toString(36).toUpperCase()}-${randomBytes(4).toString('hex').toUpperCase()}`;
 
 const maskEmail = (email?: string) => (email ? email.replace(/^(.).*(@.*)$/, '$1***$2') : undefined);
 
@@ -61,7 +64,14 @@ export function logTransaction(entry: {
   email?: string;
   note?: string;
 }) {
-  console.log(JSON.stringify({ type: 'krown_payment', at: new Date().toISOString(), ...entry, email: maskEmail(entry.email) }));
+  console.log(
+    JSON.stringify({
+      type: 'krown_payment',
+      at: new Date().toISOString(),
+      ...entry,
+      email: maskEmail(entry.email),
+    }),
+  );
 }
 
 export function requireProduct(id: unknown): ResolvedProduct {
@@ -130,19 +140,40 @@ export async function paystackVerify(reference: string) {
     headers: { Authorization: `Bearer ${secret}` },
   });
   const data = body?.data as
-    | { status?: string; amount?: number; currency?: string; metadata?: { product?: string } | string; customer?: { email?: string } }
+    | {
+        status?: string;
+        amount?: number;
+        currency?: string;
+        metadata?: { product?: string } | string;
+        customer?: { email?: string };
+      }
     | undefined;
-  if (body?.status !== true || !data) return { status: 'failed' as PaymentStatus, reason: String(body?.message || 'not_found') };
+  if (body?.status !== true || !data) {
+    return { status: 'failed' as PaymentStatus, reason: String(body?.message || 'not_found') };
+  }
 
   const meta = typeof data.metadata === 'object' && data.metadata ? data.metadata : {};
   const product = resolveProduct(String(meta.product ?? ''));
   const raw = data.status;
   let status: PaymentStatus =
-    raw === 'success' ? 'success' : raw === 'abandoned' ? 'cancelled' : raw === 'failed' || raw === 'reversed' ? 'failed' : 'pending';
+    raw === 'success'
+      ? 'success'
+      : raw === 'abandoned'
+        ? 'cancelled'
+        : raw === 'failed' || raw === 'reversed'
+          ? 'failed'
+          : 'pending';
 
-  // Never trust the amount: it must match the catalogue price exactly.
   if (status === 'success' && (!product || data.currency !== 'NGN' || data.amount !== product.ngn * 100)) {
-    logTransaction({ stage: 'rejected', gateway: 'paystack', reference, product: product?.id, amount: data.amount, currency: data.currency, note: 'amount/product mismatch' });
+    logTransaction({
+      stage: 'rejected',
+      gateway: 'paystack',
+      reference,
+      product: product?.id,
+      amount: data.amount,
+      currency: data.currency,
+      note: 'amount/product mismatch',
+    });
     status = 'failed';
   }
   return { status, product, amount: (data.amount ?? 0) / 100, currency: data.currency, email: data.customer?.email };
@@ -158,16 +189,15 @@ export function paystackSignatureValid(rawBody: string, signature: string | null
 }
 
 // ---------------------------------------------------------------- Monetbil --
-// Mirrors Monetbil's official PHP SDK (github.com/Monetbil/monetbil-php):
-// widget v2.1 → POST https://www.monetbil.com/widget/v2.1/{service_key} → { payment_url }
-// sign = md5(service_secret + values sorted by key); checkPayment → transaction.status
 
 const MONETBIL_WIDGET = 'https://www.monetbil.com/widget/v2.1/';
 const MONETBIL_CHECK = 'https://api.monetbil.com/payment/v1/checkPayment';
 
 export function monetbilSign(secret: string, params: Record<string, string>) {
   const keys = Object.keys(params).sort();
-  return createHash('md5').update(secret + keys.map((k) => params[k]).join('')).digest('hex');
+  return createHash('md5')
+    .update(secret + keys.map((k) => params[k]).join(''))
+    .digest('hex');
 }
 
 export function monetbilSignatureValid(params: Record<string, string>) {
@@ -219,7 +249,9 @@ export async function monetbilInitialize(opts: {
 }
 
 export async function monetbilCheck(transactionId: string): Promise<{ status: PaymentStatus; amount?: number }> {
-  if (!/^[A-Za-z0-9_-]{1,100}$/.test(transactionId)) throw new PaymentError('bad_reference', 'Invalid transaction id');
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(transactionId)) {
+    throw new PaymentError('bad_reference', 'Invalid transaction id');
+  }
   const { body } = await fetchJson(MONETBIL_CHECK, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -247,4 +279,116 @@ export async function readForm(request: Request): Promise<Record<string, string>
     return Object.fromEntries(Object.entries(body).map(([k, v]) => [k, String(v ?? '')]));
   }
   return Object.fromEntries(new URLSearchParams(await request.text()));
+}
+
+// ---------------------------------------------------------------- Bachs.io --
+// Live API: https://api.bachs.io/v1 | Sandbox API: https://sandbox-api.bachs.io/v1
+
+function bachsBaseUrl(secret: string) {
+  if (process.env.BACHS_API_URL) return process.env.BACHS_API_URL.replace(/\/+$/, '');
+  return secret.startsWith('sk_sandbox_') ? 'https://sandbox-api.bachs.io/v1' : 'https://api.bachs.io/v1';
+}
+
+export async function bachsInitialize(opts: {
+  product: ResolvedProduct;
+  email: string;
+  reference: string;
+  returnUrl: string;
+  locale: 'en' | 'fr';
+}) {
+  const secret = env('BACHS_SECRET_KEY');
+  const baseUrl = bachsBaseUrl(secret);
+  const currency = opts.locale === 'fr' && opts.product.xaf ? 'XAF' : 'NGN';
+  const amount = currency === 'XAF' && opts.product.xaf ? opts.product.xaf : opts.product.ngn;
+
+  const { ok, body } = await fetchJson(`${baseUrl}/checkout-sessions`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${secret}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      pricing: {
+        amount: String(amount),
+        currency,
+      },
+      customer: {
+        email: opts.email,
+      },
+      reference: opts.reference,
+      return_url: `${opts.returnUrl}?reference=${encodeURIComponent(opts.reference)}&product=${encodeURIComponent(opts.product.id)}`,
+      success_url: `${opts.returnUrl}?reference=${encodeURIComponent(opts.reference)}&product=${encodeURIComponent(opts.product.id)}&status=success`,
+      cancel_url: `${opts.returnUrl}?reference=${encodeURIComponent(opts.reference)}&product=${encodeURIComponent(opts.product.id)}&status=cancelled`,
+      metadata: {
+        reference: opts.reference,
+        product: opts.product.id,
+        site: 'krowncf',
+      },
+    }),
+  });
+
+  const data = (body?.data as Record<string, unknown> | undefined) || body || {};
+  const checkoutUrl = (data.checkout_url || data.url || body?.checkout_url) as string | undefined;
+  const sessionId = (data.checkout_id || data.id || data.session_id || opts.reference) as string;
+
+  if (!ok || !checkoutUrl) {
+    console.error('[bachs] initialize failed', body);
+    throw new PaymentError(
+      'gateway_rejected',
+      String(body?.detail || body?.message || 'Bachs.io rejected the payment request'),
+      502,
+    );
+  }
+  return { checkoutUrl, sessionId };
+}
+
+export async function bachsVerify(sessionIdOrRef: string, fallbackProductId?: string) {
+  const secret = env('BACHS_SECRET_KEY');
+  const baseUrl = bachsBaseUrl(secret);
+  if (!/^[A-Za-z0-9._=-]{1,120}$/.test(sessionIdOrRef)) {
+    throw new PaymentError('bad_reference', 'Invalid session reference');
+  }
+  const { ok, body } = await fetchJson(`${baseUrl}/checkout-sessions/${encodeURIComponent(sessionIdOrRef)}`, {
+    headers: { Authorization: `Bearer ${secret}` },
+  });
+  const data = (body?.data as Record<string, unknown> | undefined) || body || {};
+  if (!ok || !data) {
+    return {
+      status: 'failed' as PaymentStatus,
+      product: null,
+      amount: undefined,
+      currency: undefined,
+      email: undefined,
+    };
+  }
+  const rawStatus = String(data.status || '').toUpperCase();
+  const payStatus = String(data.payment_status || '').toUpperCase();
+  const charge = (data.charge as { status?: string } | undefined) || {};
+  const chargeStatus = String(charge.status || '').toUpperCase();
+
+  const successSet = new Set(['COMPLETE', 'COMPLETED', 'SUCCEEDED', 'SUCCESS', 'PAID']);
+  const cancelSet = new Set(['CANCELLED', 'CANCELED', 'ABANDONED', 'EXPIRED']);
+  const failSet = new Set(['DECLINED', 'FAILED']);
+
+  const status: PaymentStatus =
+    successSet.has(rawStatus) || successSet.has(payStatus) || successSet.has(chargeStatus)
+      ? 'success'
+      : cancelSet.has(rawStatus) || cancelSet.has(payStatus) || cancelSet.has(chargeStatus)
+        ? 'cancelled'
+        : failSet.has(rawStatus) || failSet.has(payStatus) || failSet.has(chargeStatus)
+          ? 'failed'
+          : 'pending';
+
+  const meta = (data.metadata as Record<string, unknown> | undefined) || {};
+  const product = resolveProduct(String(meta.product || fallbackProductId || ''));
+  const pricing = (data.pricing as { amount?: number | string; currency?: string } | undefined) || {};
+  const customer = (data.customer as { email?: string } | undefined) || {};
+
+  return {
+    status,
+    product,
+    amount: pricing.amount !== undefined ? Number(pricing.amount) : data.amount !== undefined ? Number(data.amount) : undefined,
+    currency: pricing.currency || (data.currency as string | undefined),
+    email: customer.email,
+  };
 }

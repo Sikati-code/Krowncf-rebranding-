@@ -12,17 +12,17 @@ import type { Gateway } from '../data/pricing';
 
 type View = 'verifying' | 'success' | 'cancelled' | 'failed' | 'pending' | 'error';
 
-const SUPPORT_EMAIL = 'info@krowncf.com';
+const SUPPORT_EMAIL = 'Info@krowncf.com';
 const SUPPORT_WHATSAPP = '2348136804699';
 
 /**
- * Landing page after Paystack / Monetbil. Credits are granted only when the
- * server confirms the payment with the gateway — never from the URL alone.
+ * Landing page after Bachs.io checkout. Credits are verified directly against
+ * Bachs.io on the server and recorded idempotently in MySQL.
  */
 export default function PaymentCallback() {
   const { gateway } = useParams();
   const { t } = useLanguage();
-  const { user, signIn, addCredits, addMaterials } = useUser();
+  const { user, addCredits, addMaterials, refreshLiveAccountData } = useUser();
   const { openCheckout } = useCheckout();
   const [view, setView] = useState<View>('verifying');
   const [result, setResult] = useState<VerifyResult | null>(null);
@@ -30,7 +30,7 @@ export default function PaymentCallback() {
   const ran = useRef(false);
 
   const verify = useCallback(async () => {
-    if (gateway !== 'paystack' && gateway !== 'monetbil') {
+    if (gateway !== 'bachs') {
       setView('error');
       return;
     }
@@ -40,10 +40,13 @@ export default function PaymentCallback() {
       const r = await verifyPayment(gateway as Gateway, params);
       setResult(r);
       if (r.status === 'success') {
-        // Checkout email becomes the account (mock auth until a real backend exists).
-        if (!user.signedIn && pending?.email) signIn(pending.email);
-        if (r.kind === 'pack' && r.product) addCredits(r.reference, r.product, r.credits);
-        if (r.kind === 'materials' && r.courseId) addMaterials(r.reference, r.courseId);
+        if ((r.kind === 'pack' || r.kind === 'plan') && r.product) {
+          addCredits(r.reference, r.product, r.credits, r.serverBalance);
+        }
+        if (r.kind === 'materials' && r.courseId) {
+          addMaterials(r.reference, r.courseId);
+        }
+        await refreshLiveAccountData();
         clearPendingPayment();
       }
       setView(r.status);
@@ -51,10 +54,10 @@ export default function PaymentCallback() {
       console.warn('Payment verification failed:', err);
       setView(err instanceof CheckoutError && err.code !== 'network' ? 'failed' : 'error');
     }
-  }, [gateway, user.signedIn, pending, signIn, addCredits, addMaterials]);
+  }, [gateway, addCredits, addMaterials, refreshLiveAccountData]);
 
   useEffect(() => {
-    if (ran.current) return; // verify once (StrictMode runs effects twice in dev)
+    if (ran.current) return;
     ran.current = true;
     void verify();
   }, [verify]);
@@ -100,14 +103,13 @@ export default function PaymentCallback() {
             </p>
           )}
 
-          {view === 'success' && result?.kind === 'pack' && (
+          {view === 'success' && (result?.kind === 'pack' || result?.kind === 'plan') && (
             <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400/10 border border-yellow-400/30 px-4 py-1.5 text-sm text-yellow-300">
               <Coins className="w-4 h-4" aria-hidden="true" />
-              {t('packs.balance').replace('{count}', String(user.credits))}
+              {t('packs.balance').replace('{count}', String(result.serverBalance ?? user.credits))}
             </p>
           )}
 
-          {/* Paid course-materials buyers get email + WhatsApp support. */}
           {view === 'success' && result?.kind === 'materials' && (
             <div className="mt-5 space-y-2 text-left">
               <a href={`mailto:${SUPPORT_EMAIL}`} className="flex items-center gap-3 min-h-[48px] rounded-xl bg-white/5 border border-white/10 px-4 text-sm hover:bg-white/10">

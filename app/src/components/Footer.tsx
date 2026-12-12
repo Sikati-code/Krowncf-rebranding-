@@ -205,12 +205,12 @@ export default function Footer() {
                     >
                       <Link
                         to={item.to}
-                        className="text-sm text-white/40 hover:text-krown-red transition-colors duration-200 flex items-center gap-1.5 group"
+                        className="text-sm text-white/40 hover:text-krown-red transition-colors duration-200 inline-flex items-center gap-0 group-hover:gap-1.5 group"
                       >
-                        <span className="w-3 h-3 opacity-0 -ml-4 group-hover:opacity-100 group-hover:ml-0 transition-all duration-200">
-                          <ArrowRight />
+                        <span className="inline-flex items-center justify-center w-0 overflow-hidden opacity-0 group-hover:w-3.5 group-hover:opacity-100 transition-all duration-200 shrink-0">
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                         </span>
-                        {t(item.labelKey)}
+                        <span>{t(item.labelKey)}</span>
                       </Link>
                     </motion.li>
                   ))}
@@ -240,12 +240,12 @@ export default function Footer() {
                   >
                     <Link
                       to={`/categories/${cat.slug}`}
-                      className="text-sm text-white/40 hover:text-krown-red transition-colors duration-200 flex items-center gap-1.5 group"
+                      className="text-sm text-white/40 hover:text-krown-red transition-colors duration-200 inline-flex items-center gap-0 group-hover:gap-1.5 group"
                     >
-                      <span className="w-3 h-3 opacity-0 -ml-4 group-hover:opacity-100 group-hover:ml-0 transition-all duration-200">
-                        <ArrowRight />
+                      <span className="inline-flex items-center justify-center w-0 overflow-hidden opacity-0 group-hover:w-3.5 group-hover:opacity-100 transition-all duration-200 shrink-0">
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                       </span>
-                      {language === 'fr' ? cat.nameFr : cat.name}
+                      <span>{language === 'fr' ? cat.nameFr : cat.name}</span>
                     </Link>
                   </motion.li>
                 ))}
@@ -310,15 +310,15 @@ export default function Footer() {
                 {t('footer.copyright')}
               </p>
               <div className="flex items-center gap-4 sm:gap-6">
-                <a href="#terms" className="text-xs sm:text-sm text-white/30 hover:text-white/60 transition-colors">
+                <Link to="/terms" className="text-xs sm:text-sm text-white/40 hover:text-white/80 transition-colors">
                   {t('footer.terms')}
-                </a>
-                <a href="#privacy" className="text-xs sm:text-sm text-white/30 hover:text-white/60 transition-colors">
+                </Link>
+                <Link to="/privacy-policy" className="text-xs sm:text-sm text-white/40 hover:text-white/80 transition-colors">
                   {t('footer.privacy')}
-                </a>
+                </Link>
                 <Link
                   to="/contact"
-                  className="text-xs sm:text-sm text-white/30 hover:text-krown-orange transition-colors"
+                  className="text-xs sm:text-sm text-white/40 hover:text-krown-orange transition-colors"
                 >
                   {t('footer.contact')}
                 </Link>

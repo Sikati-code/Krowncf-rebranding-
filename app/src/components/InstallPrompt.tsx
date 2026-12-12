@@ -12,12 +12,14 @@ import {
 } from '../lib/pwa';
 
 const SNOOZE_KEY = 'krown-install-dismissed';
-const SNOOZE_DAYS = 7;
-const SHOW_AFTER_MS = 6000;
-const SHOW_AFTER_SCROLL = 400;
+const INSTALLED_KEY = 'krown-install-installed';
+const SNOOZE_DAYS = 30;
+const SHOW_AFTER_MS = 10000;
+const SHOW_AFTER_SCROLL = 600;
 
-function snoozed() {
+function alreadyInstalledOrSnoozed() {
   try {
+    if (localStorage.getItem(INSTALLED_KEY) === '1') return true;
     const at = Number(localStorage.getItem(SNOOZE_KEY) || 0);
     return Date.now() - at < SNOOZE_DAYS * 86_400_000;
   } catch {
@@ -28,20 +30,29 @@ function snoozed() {
 const isPhoneLike = () => window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
 
 /**
- * On-brand "Install the app" card for phones. Appears after a few seconds or a
- * bit of scrolling — never on first paint. Android/Chrome uses the captured
- * beforeinstallprompt event; iOS Safari gets Add-to-Home-Screen steps.
+ * On-brand "Install the app" card for phones.
+ * Permanently silenced once installed (or running standalone) and snoozed for 30 days on dismiss.
  */
 export default function InstallPrompt() {
   const { t } = useLanguage();
   const installEvent = useSyncExternalStore(onInstallAvailabilityChange, getInstallEvent, () => null);
-  const [ready, setReady] = useState(false); // delay / scroll condition met
-  const [dismissed, setDismissed] = useState(() => snoozed());
-  const [eligible] = useState(() => !isStandalone() && isPhoneLike());
+  const [ready, setReady] = useState(false);
+  const [dismissed, setDismissed] = useState(() => alreadyInstalledOrSnoozed());
+  const [eligible] = useState(() => {
+    const standalone = isStandalone();
+    if (standalone) {
+      try {
+        localStorage.setItem(INSTALLED_KEY, '1');
+      } catch {
+        // ignore
+      }
+      return false;
+    }
+    return isPhoneLike();
+  });
   const [ios] = useState(() => isIosSafari());
   const installRef = useRef<HTMLButtonElement>(null);
 
-  // Wait for a few seconds on the site or some scrolling, whichever comes first.
   useEffect(() => {
     if (!eligible || dismissed) return;
     const show = () => setReady(true);
@@ -58,6 +69,11 @@ export default function InstallPrompt() {
 
   useEffect(() => {
     const onInstalled = () => {
+      try {
+        localStorage.setItem(INSTALLED_KEY, '1');
+      } catch {
+        // ignore
+      }
       setDismissed(true);
       toast.success(t('pwa.installed'));
     };
@@ -79,12 +95,20 @@ export default function InstallPrompt() {
   const install = async () => {
     const event = getInstallEvent();
     if (!event) return;
-    setDismissed(true); // hand over to the browser's own dialog immediately
+    setDismissed(true);
     try {
       await event.prompt();
       const { outcome } = await event.userChoice;
-      clearInstallEvent(); // the event can only be used once
-      if (outcome === 'dismissed') snooze();
+      clearInstallEvent();
+      if (outcome === 'accepted') {
+        try {
+          localStorage.setItem(INSTALLED_KEY, '1');
+        } catch {
+          // ignore
+        }
+      } else {
+        snooze();
+      }
     } catch (err) {
       console.warn('Install prompt failed:', err);
       snooze();

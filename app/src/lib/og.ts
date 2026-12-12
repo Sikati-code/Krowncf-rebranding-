@@ -43,10 +43,10 @@ export function findShareable(id: string, lang: Lang = 'en') {
       };
     }
   }
-  const logo = logos.find((l) => String(l.id) === id);
+  const logo = logos.find((l) => String(l.id) === id || `logo-${l.id}` === id);
   if (logo) {
     return {
-      id,
+      id: `logo-${logo.id}`,
       trackId: `logo-${logo.id}`,
       title: logo.name,
       line: `${LOGO_LINE[lang]} · ${logo.industry}`,

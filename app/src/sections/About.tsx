@@ -1,5 +1,5 @@
 import { motion, useInView } from 'framer-motion';
-import { useRef, useState, useEffect } from 'react';
+import { useRef } from 'react';
 import { Crown, Award, Linkedin, Instagram, Sparkles, Target, Lightbulb, Facebook, Github, Mail, Youtube } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 
@@ -19,41 +19,10 @@ const counters = [
 ];
 
 function Counter({ value, suffix, label }: { value: number; suffix: string; label: string }) {
-  const [count, setCount] = useState(0);
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: '-100px' });
-
-  useEffect(() => {
-    if (isInView) {
-      let start = 0;
-      const end = value;
-      const duration = 2000;
-      const startTime = performance.now();
-
-      const animate = (currentTime: number) => {
-        const elapsedTime = currentTime - startTime;
-        const progress = Math.min(elapsedTime / duration, 1);
-
-        start = progress * end;
-
-        if (progress < 1) {
-          setCount(Math.floor(start));
-          requestAnimationFrame(animate);
-        } else {
-          setCount(end);
-        }
-      };
-
-      const timer = requestAnimationFrame(animate);
-
-      return () => cancelAnimationFrame(timer);
-    }
-  }, [isInView, value]);
-
   return (
-    <div ref={ref} className="text-center">
+    <div className="text-center">
       <div className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white mb-1">
-        {count.toLocaleString()}{suffix}
+        {value.toLocaleString()}{suffix}
       </div>
       <div className="text-xs sm:text-sm text-white/50">{label}</div>
     </div>
@@ -63,34 +32,8 @@ function Counter({ value, suffix, label }: { value: number; suffix: string; labe
 export default function About() {
   const { t, language } = useLanguage();
   const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: '-100px' });
-  const [displayText, setDisplayText] = useState('');
+  const isInView = useInView(ref, { once: true, margin: '0px' });
   const fullText = t('about.intro');
-
-  useEffect(() => {
-    if (isInView) {
-      let index = 0;
-      let lastTime = performance.now();
-      let timer: number;
-
-      const animate = (currentTime: number) => {
-        if (currentTime - lastTime >= 30) {
-          if (index < fullText.length) {
-            setDisplayText(fullText.slice(0, index + 1));
-            index++;
-            lastTime = currentTime;
-          } else {
-            cancelAnimationFrame(timer);
-            return;
-          }
-        }
-        timer = requestAnimationFrame(animate);
-      };
-
-      timer = requestAnimationFrame(animate);
-      return () => cancelAnimationFrame(timer);
-    }
-  }, [isInView, fullText]);
 
   return (
     <section id="about" className="relative py-20 sm:py-28 lg:py-32 overflow-hidden">
@@ -221,13 +164,8 @@ export default function About() {
               className="space-y-6"
             >
               <div className="relative">
-                <div className="text-lg sm:text-xl text-white/80 leading-relaxed min-h-[120px]">
-                  {displayText}
-                  <motion.span
-                    animate={{ opacity: [1, 0, 1] }}
-                    transition={{ duration: 1, repeat: Infinity }}
-                    className="inline-block w-0.5 h-6 bg-krown-red ml-1"
-                  />
+                <div className="text-lg sm:text-xl text-white/80 leading-relaxed">
+                  {fullText}
                 </div>
               </div>
 

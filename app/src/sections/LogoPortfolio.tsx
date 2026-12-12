@@ -49,7 +49,7 @@ export default function LogoPortfolio() {
               transition={{ duration: 25, repeat: Infinity, ease: "linear" }}
             >
               {[...rowOneLogos, ...rowOneLogos].map((logo, index) => (
-                <Link key={`${logo.id}-row1-${index}`} to={`/design/${logo.id}`}>
+                <Link key={`${logo.id}-row1-${index}`} to={`/design/logo-${logo.id}`}>
                   <motion.div
                     className="flex-shrink-0 w-32 sm:w-40 h-32 sm:h-40 glass-card rounded-2xl flex items-center justify-center cursor-pointer"
                     whileHover={{ scale: 1.1, rotate: 5 }}
@@ -98,7 +98,7 @@ export default function LogoPortfolio() {
               transition={{ duration: 30, repeat: Infinity, ease: "linear" }}
             >
               {[...rowTwoLogos, ...rowTwoLogos].map((logo, index) => (
-                <Link key={`${logo.id}-row2-${index}`} to={`/design/${logo.id}`}>
+                <Link key={`${logo.id}-row2-${index}`} to={`/design/logo-${logo.id}`}>
                   <motion.div
                     className="flex-shrink-0 w-32 sm:w-40 h-32 sm:h-40 glass-card rounded-2xl flex items-center justify-center cursor-pointer"
                     whileHover={{ scale: 1.1, rotate: -5 }}

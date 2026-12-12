@@ -39,12 +39,12 @@ export const teamMembers: TeamMember[] = [
     },
   },
 
-  // ===== 2. CO-FOUNDER =====
+  // ===== 2. LEAD & MOTION GRAPHIC DESIGNER =====
   {
     id: 'joshua-shopekan',
     name: 'Joshua Shopekan',
-    role: 'Co-founder and Lead Designer',
-    roleFr: 'Co-fondateur et Designer Principal',
+    role: 'Lead and Motion Graphic Designer',
+    roleFr: 'Designer Principal et Motion Designer',
     bio: 'Creative visionary and design leader shaping the visual identity of Krown Creative Factory.',
     bioFr: 'Visionnaire créatif et leader en design façonnant l\'identité visuelle de Krown Creative Factory.',
     image: '/assets/our team/joshua-shopekan.jpg',
@@ -66,9 +66,6 @@ export const teamMembers: TeamMember[] = [
     image: '/assets/our team/SIKATI FOTSO DEKER.jpg',
     isDeveloper: true,
     social: {
-      linkedin: 'https://linkedin.com/in/...',
-      github: 'https://github.com/...',
-      facebook: 'https://facebook.com/...',
       email: 'sikatifotso5@gmail.com',
     },
   },
@@ -81,7 +78,7 @@ export const teamMembers: TeamMember[] = [
     roleFr: 'Assistant Exécutif et Designer',
     bio: 'Versatile designer and operations support ensuring smooth execution of creative projects.',
     bioFr: 'Designer polyvalent et soutien opérationnel assurant l\'exécution fluide des projets créatifs.',
-    image: '/assets/team/samuel-odugbesan.jpg',
+    image: '/assets/our team/samuel-odugbesan.jpg',
     social: {
       instagram: 'https://www.instagram.com/shegzy_graphics23',
       facebook: 'https://www.facebook.com/profile.php?id=100095238713179',

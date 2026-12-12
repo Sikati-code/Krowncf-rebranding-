@@ -1,7 +1,9 @@
 import { motion, useInView, AnimatePresence } from 'framer-motion';
 import { useRef, useState } from 'react';
-import { Crown, Mail, MessageCircle, Phone, Send, X, Minimize2, MessageSquare, MapPin } from 'lucide-react';
+import { Crown, Mail, MessageCircle, Phone, Send, MapPin } from 'lucide-react';
+import { toast } from 'sonner';
 import { useLanguage } from '../contexts/LanguageContext';
+import { submitLiveInquiry } from '../lib/liveApi';
 
 const contactMethods = [
   {
@@ -32,14 +34,8 @@ const contactMethods = [
 
 export default function Contact() {
   const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: '-100px' });
-  const { t } = useLanguage();
-  const [isChatOpen, setIsChatOpen] = useState(false);
-  const [isChatMinimized, setIsChatMinimized] = useState(false);
-  const [chatMessages, setChatMessages] = useState([
-    { id: 1, text: t('contact.chat.greeting'), isBot: true }
-  ]);
-  const [chatInput, setChatInput] = useState('');
+  const isInView = useInView(ref, { once: true, margin: '0px' });
+  const { t, language } = useLanguage();
 
   // Form validation state
   const [formData, setFormData] = useState({
@@ -52,6 +48,7 @@ export default function Contact() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const validateEmail = (email: string) => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -96,7 +93,7 @@ export default function Contact() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!validateForm()) {
@@ -104,11 +101,19 @@ export default function Contact() {
     }
 
     setIsSubmitting(true);
+    setSubmitError(null);
 
-    // Simulate form submission
-    setTimeout(() => {
-      setIsSubmitting(false);
+    const res = await submitLiveInquiry({
+      type: 'contact',
+      source: 'Contact Page',
+      ...formData,
+    });
+
+    setIsSubmitting(false);
+
+    if (res.status === 'success') {
       setSubmitSuccess(true);
+      toast.success(res.message || 'Message sent to Info@krowncf.com!');
       setFormData({
         fullName: '',
         email: '',
@@ -116,33 +121,9 @@ export default function Contact() {
         subject: '',
         message: ''
       });
-
-      // Reset success message after 5 seconds
-      setTimeout(() => {
-        setSubmitSuccess(false);
-      }, 5000);
-    }, 1500);
-  };
-
-  const handleSendMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (chatInput.trim()) {
-      const newMessage = {
-        id: chatMessages.length + 1,
-        text: chatInput,
-        isBot: false
-      };
-      setChatMessages([...chatMessages, newMessage]);
-      setChatInput('');
-
-      // Simulate bot response
-      setTimeout(() => {
-        setChatMessages(prev => [...prev, {
-          id: prev.length + 1,
-          text: "Thanks for your message! Our team will get back to you shortly.",
-          isBot: true
-        }]);
-      }, 1000);
+    } else {
+      setSubmitError(res.message);
+      toast.error(res.message);
     }
   };
 
@@ -228,8 +209,8 @@ export default function Contact() {
               animate={isInView ? { opacity: 1, x: 0 } : {}}
               transition={{ duration: 0.8, delay: 0.4 }}
             >
-              <form onSubmit={handleSubmit} action="mailto:info@krowncf.com" method="post" encType="text/plain" className="space-y-6">
-                {/* Success Message */}
+              <form onSubmit={handleSubmit} className="space-y-6">
+                {/* Success / Error Messages */}
                 <AnimatePresence>
                   {submitSuccess && (
                     <motion.div
@@ -238,7 +219,19 @@ export default function Contact() {
                       exit={{ opacity: 0, y: -10 }}
                       className="p-4 bg-green-500/20 border border-green-500/50 rounded-xl"
                     >
-                      <p className="text-sm text-green-400 text-center">{t('contact.sent')}</p>
+                      <p className="text-sm text-green-400 text-center">
+                        {t('contact.sent')} (Info@krowncf.com)
+                      </p>
+                    </motion.div>
+                  )}
+                  {submitError && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      className="p-4 bg-red-500/20 border border-red-500/50 rounded-xl"
+                    >
+                      <p className="text-sm text-red-300 text-center">{submitError}</p>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -464,7 +457,11 @@ export default function Contact() {
                     <h4 className="text-lg font-semibold text-white mb-1">{t('location.full')}</h4>
                     <p className="text-sm text-white/50">{t('location.language')}</p>
                     <a
-                      href="https://maps.google.com"
+                      href={
+                        language === 'fr'
+                          ? 'https://www.google.com/maps/search/?api=1&query=Yaounde%2C+Cameroon'
+                          : 'https://www.google.com/maps/search/?api=1&query=Lagos%2C+Nigeria'
+                      }
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 mt-2 text-xs text-krown-red hover:text-krown-orange transition-colors"
@@ -479,129 +476,6 @@ export default function Contact() {
           </div>
         </div>
       </div>
-
-      {/* Mini Chat Widget */}
-      <AnimatePresence>
-        {isChatOpen && !isChatMinimized && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: 20 }}
-            transition={{ duration: 0.3 }}
-            className="fixed bottom-24 right-6 z-50 w-80 sm:w-96 glass-card border border-krown-red/20 rounded-2xl overflow-hidden shadow-2xl"
-          >
-            {/* Chat Header */}
-            <div className="bg-gradient-to-r from-krown-red to-krown-red-dark p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
-                  <MessageSquare className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-semibold text-white">Krown Support</h4>
-                  <p className="text-xs text-white/70">Online</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setIsChatMinimized(true)}
-                  className="p-1.5 text-white/70 hover:text-white transition-colors"
-                >
-                  <Minimize2 className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => setIsChatOpen(false)}
-                  className="p-1.5 text-white/70 hover:text-white transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Chat Messages */}
-            <div className="h-80 overflow-y-auto p-4 space-y-4">
-              {chatMessages.map((message) => (
-                <motion.div
-                  key={message.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={`flex ${message.isBot ? 'justify-start' : 'justify-end'}`}
-                >
-                  <div className={`max-w-[80%] px-4 py-2 rounded-2xl ${message.isBot
-                      ? 'bg-white/10 text-white'
-                      : 'bg-gradient-to-r from-krown-red to-krown-red-dark text-white'
-                    }`}>
-                    <p className="text-sm">{message.text}</p>
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-
-            {/* Chat Input */}
-            <form onSubmit={handleSendMessage} className="p-4 border-t border-white/10">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  placeholder={t('contact.chat.placeholder')}
-                  className="flex-1 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-white/40 focus:outline-none focus:border-krown-red/50 transition-all"
-                />
-                <motion.button
-                  type="submit"
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="px-4 py-2 bg-gradient-to-r from-krown-red to-krown-red-dark rounded-xl text-white transition-all"
-                >
-                  <Send className="w-4 h-4" />
-                </motion.button>
-              </div>
-            </form>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Minimized Chat Bubble */}
-      <AnimatePresence>
-        {isChatOpen && isChatMinimized && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8 }}
-            className="fixed bottom-24 right-6 z-50"
-          >
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => setIsChatMinimized(false)}
-              className="w-14 h-14 rounded-full bg-gradient-to-r from-krown-red to-krown-red-dark text-white shadow-glow flex items-center justify-center"
-            >
-              <MessageSquare className="w-6 h-6" />
-            </motion.button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Chat Toggle Button */}
-      <AnimatePresence>
-        {!isChatOpen && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8 }}
-            className="fixed bottom-6 right-6 z-50"
-          >
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => setIsChatOpen(true)}
-              className="w-16 h-16 rounded-full bg-gradient-to-r from-krown-red to-krown-red-dark text-white shadow-glow flex items-center justify-center relative"
-            >
-              <MessageSquare className="w-7 h-7" />
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-krown-dark" />
-            </motion.button>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </section>
   );
 }

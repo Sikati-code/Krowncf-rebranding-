@@ -1,6 +1,6 @@
 /* Krown Creative Factory service worker — offline shell + asset caching.
  * Bump VERSION to invalidate every cache on the next deploy. */
-const VERSION = 'krown-v1';
+const VERSION = 'krown-v7';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 const IMAGES = `${VERSION}-images`;
@@ -90,6 +90,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  if (url.pathname.startsWith('/admin')) return;
 
   if (request.mode === 'navigate') {
     if (url.origin === self.location.origin) event.respondWith(handleNavigation(request));

@@ -1,6 +1,5 @@
 import Header from '../components/Header';
 import Footer from '../components/Footer';
-import FloatingCTA from '../components/FloatingCTA';
 import LatestSection from '../sections/Latest';
 
 export default function LatestPage() {
@@ -13,7 +12,6 @@ export default function LatestPage() {
       </main>
       
       <Footer />
-      <FloatingCTA />
     </div>
   );
 }

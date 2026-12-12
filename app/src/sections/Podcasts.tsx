@@ -7,7 +7,8 @@ const INITIAL_BARS: Bar[] = Array.from({ length: 8 }).map(() => ({
   height: 8 + Math.random() * 20,
   duration: 1 + Math.random(),
 }));
-import { Mic, ExternalLink, Youtube } from 'lucide-react';
+import { Mic, ExternalLink, Youtube, Coins } from 'lucide-react';
+import { Link } from 'react-router';
 import { useLanguage } from '../contexts/LanguageContext';
 
 // Official podcast links. A platform without a URL is not shown.
@@ -49,7 +50,7 @@ const breakable = (text: string) =>
 export default function Podcasts() {
   const { t } = useLanguage();
   const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: '-100px' });
+  const isInView = useInView(ref, { once: true, margin: '0px' });
   const [bars] = useState<Bar[]>(() => INITIAL_BARS);
 
   return (
@@ -211,6 +212,14 @@ export default function Podcasts() {
                         </motion.a>
                       ))}
                     </div>
+
+                    <Link
+                      to="/earn#podcasts"
+                      className="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-yellow-400/15 hover:bg-yellow-400/25 border border-yellow-400/40 text-yellow-300 text-xs sm:text-sm font-bold transition-colors"
+                    >
+                      <Coins className="w-4 h-4 shrink-0" />
+                      Listen (+1 Coin) or Like, Share & Comment 5 Podcasts (+1 Coin) →
+                    </Link>
                   </div>
                 </div>
               </div>

@@ -1,40 +1,125 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Mail, Lock, Crown } from 'lucide-react';
+import { X, Mail, Lock, Crown, User, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useUser } from '../contexts/UserContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { loginLiveUser, signupLiveUser, forgotPasswordLive } from '../lib/liveApi';
 
 interface LoginModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialMode?: 'signin' | 'signup' | 'forgot';
 }
 
-export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
-  const [email, setEmail] = useState('');
+export default function LoginModal({ isOpen, onClose, initialMode = 'signin' }: LoginModalProps) {
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>(initialMode);
+  const [usernameOrEmail, setUsernameOrEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [firstname, setFirstname] = useState('');
+  const [lastname, setLastname] = useState('');
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const { signIn } = useUser();
-  const { t } = useLanguage();
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const { signInWithLiveUser } = useUser();
+  const { language, t } = useLanguage();
 
-  const completeSignIn = (signInEmail: string) => {
-    signIn(signInEmail);
-    setIsLoading(false);
-    onClose();
-    toast.success(t('download.signedIn'));
+  const switchMode = (nextMode: 'signin' | 'signup' | 'forgot') => {
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setMode(nextMode);
   };
 
-  const handleGoogleLogin = () => {
-    setIsLoading(true);
-    // Simulate Google auth
-    setTimeout(() => completeSignIn(email), 1500);
-  };
-
-  const handleEmailLogin = (e: React.FormEvent) => {
+  const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
+    setInfoMsg(null);
     setIsLoading(true);
-    // Simulate email login
-    setTimeout(() => completeSignIn(email), 1500);
+    try {
+      const res = await loginLiveUser(usernameOrEmail, password);
+      if (res.status === 'success' && res.user) {
+        await signInWithLiveUser(res.user, {
+          credits: res.credits,
+          ownedIds: res.owned_ids,
+          ledger: res.ledger,
+        });
+        setIsLoading(false);
+        onClose();
+        toast.success(res.message || t('download.signedIn'));
+      } else {
+        setIsLoading(false);
+        setErrorMsg(res.message || 'Invalid credentials');
+      }
+    } catch {
+      setIsLoading(false);
+      setErrorMsg('Unable to sign in. Please try again.');
+    }
+  };
+
+  const handleSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setInfoMsg(null);
+    if (password !== confirmPassword) {
+      setErrorMsg(language === 'fr' ? 'Les mots de passe ne correspondent pas.' : 'Passwords do not match.');
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const res = await signupLiveUser({
+        firstname: firstname.trim(),
+        lastname: lastname.trim(),
+        email: email.trim(),
+        username: username.trim() || email.split('@')[0],
+        password,
+        confirm: confirmPassword,
+      });
+      setIsLoading(false);
+      if (res.status === 'success') {
+        if (res.user) {
+          await signInWithLiveUser(
+            {
+              ...res.user,
+              username: username.trim() || email.split('@')[0],
+            },
+            { credits: res.credits ?? 1 },
+          );
+        }
+        toast.success(res.message || 'Account created! 5 free welcome coins added.');
+        setInfoMsg(res.message || 'Account created! 5 free welcome coins have been added to your account.');
+        setTimeout(() => {
+          onClose();
+        }, 1200);
+      } else {
+        setErrorMsg(res.message || 'Could not create account.');
+      }
+    } catch {
+      setIsLoading(false);
+      setErrorMsg('Network error while creating account.');
+    }
+  };
+
+  const handleForgot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setIsLoading(true);
+    try {
+      const res = await forgotPasswordLive(email || usernameOrEmail);
+      setIsLoading(false);
+      if (res.status === 'success') {
+        setInfoMsg(res.message || 'Password reset link sent to your email.');
+        toast.success(res.message || 'Password reset email sent!');
+      } else {
+        setErrorMsg(res.message || 'Unable to process request.');
+      }
+    } catch {
+      setIsLoading(false);
+      setErrorMsg('Network error. Please try again.');
+    }
   };
 
   return (
@@ -60,13 +145,14 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
             className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none"
           >
             <div
-              className="relative w-full max-w-md pointer-events-auto"
+              className="relative w-full max-w-md pointer-events-auto max-h-[92dvh] overflow-y-auto"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Transparent Glass Modal */}
-              <div className="bg-black/40 backdrop-blur-xl border border-white/10 rounded-2xl p-8 shadow-2xl">
+              <div className="bg-krown-dark/95 backdrop-blur-xl border border-white/10 rounded-2xl p-6 sm:p-8 shadow-2xl">
                 {/* Close Button */}
                 <button
+                  type="button"
                   onClick={onClose}
                   className="absolute top-4 right-4 p-2 text-white/50 hover:text-white transition-colors"
                 >
@@ -74,7 +160,7 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
                 </button>
 
                 {/* Logo */}
-                <div className="flex items-center justify-center gap-3 mb-6">
+                <div className="flex items-center justify-center gap-3 mb-5">
                   <div className="w-12 h-12 rounded-xl bg-krown-red/20 flex items-center justify-center">
                     <Crown className="w-6 h-6 text-krown-red" />
                   </div>
@@ -85,105 +171,297 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
                 </div>
 
                 {/* Title */}
-                <h2 className="text-2xl font-bold text-white text-center mb-2">
-                  Welcome Back
+                <h2 className="text-2xl font-bold text-white text-center mb-1">
+                  {mode === 'signin'
+                    ? language === 'fr'
+                      ? 'Bon Retour'
+                      : 'Welcome Back'
+                    : mode === 'signup'
+                      ? language === 'fr'
+                        ? 'Créer un Compte'
+                        : 'Create Account'
+                      : language === 'fr'
+                        ? 'Mot de Passe Oublié'
+                        : 'Forgot Password'}
                 </h2>
-                <p className="text-white/50 text-center mb-8">
-                  Sign in to access your creative assets
+                <p className="text-white/50 text-center text-sm mb-6">
+                  {mode === 'signin'
+                    ? language === 'fr'
+                      ? 'Connectez-vous à votre compte Krown Creative Factory'
+                      : 'Sign in to access your downloads, bookmarks & purchases'
+                    : mode === 'signup'
+                      ? language === 'fr'
+                        ? 'Rejoignez Krown Creative Factory gratuitement'
+                        : 'Join Krown Creative Factory to download and save designs'
+                      : language === 'fr'
+                        ? 'Entrez votre email pour réinitialiser votre mot de passe'
+                        : 'Enter your email address to receive a password reset link'}
                 </p>
 
-                {/* Google Auth Button */}
-                <button
-                  onClick={handleGoogleLogin}
-                  disabled={isLoading}
-                  className="w-full flex items-center justify-center gap-3 px-4 py-3 bg-white text-krown-black font-medium rounded-xl hover:bg-white/90 transition-all duration-300 mb-4 disabled:opacity-50 disabled:cursor-not-allowed group"
-                >
-                  <svg className="w-5 h-5" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                    />
-                  </svg>
-                  <span>{isLoading ? 'Signing in...' : 'Continue with Google'}</span>
-                </button>
+                {errorMsg && (
+                  <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-200">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
 
-                {/* Divider */}
-                <div className="flex items-center gap-4 mb-4">
-                  <div className="flex-1 h-px bg-white/10" />
-                  <span className="text-white/30 text-sm">or</span>
-                  <div className="flex-1 h-px bg-white/10" />
-                </div>
+                {infoMsg && (
+                  <div className="mb-4 flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                    <span>{infoMsg}</span>
+                  </div>
+                )}
 
-                {/* Email Form */}
-                <form onSubmit={handleEmailLogin} className="space-y-4">
-                  <div>
-                    <label className="block text-sm text-white/60 mb-2">Email</label>
-                    <div className="relative">
-                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
-                      <input
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="Enter your email"
-                        className="w-full h-11 pl-10 pr-4 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-krown-red/50 focus:bg-white/10 transition-all"
-                        required
-                      />
+                {mode === 'signin' && (
+                  <form onSubmit={handleSignIn} className="space-y-4">
+                    <div>
+                      <label className="block text-sm text-white/60 mb-1.5">
+                        {language === 'fr' ? 'Nom d’utilisateur ou Email' : 'Username or Email'}
+                      </label>
+                      <div className="relative">
+                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                        <input
+                          type="text"
+                          value={usernameOrEmail}
+                          onChange={(e) => setUsernameOrEmail(e.target.value)}
+                          placeholder={language === 'fr' ? 'Entrez votre email ou pseudo' : 'Enter your username or email'}
+                          className="w-full h-11 pl-10 pr-4 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-krown-red/50 focus:bg-white/10 transition-all"
+                          required
+                        />
+                      </div>
                     </div>
-                  </div>
 
-                  <div>
-                    <label className="block text-sm text-white/60 mb-2">Password</label>
-                    <div className="relative">
-                      <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
-                      <input
-                        type="password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter your password"
-                        className="w-full h-11 pl-10 pr-4 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-krown-red/50 focus:bg-white/10 transition-all"
-                        required
-                      />
+                    <div>
+                      <label className="block text-sm text-white/60 mb-1.5">
+                        {language === 'fr' ? 'Mot de passe' : 'Password'}
+                      </label>
+                      <div className="relative">
+                        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                        <input
+                          type="password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder={language === 'fr' ? 'Entrez votre mot de passe' : 'Enter your password'}
+                          className="w-full h-11 pl-10 pr-4 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-krown-red/50 focus:bg-white/10 transition-all"
+                          required
+                        />
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center justify-between text-sm">
-                    <label className="flex items-center gap-2 text-white/50 cursor-pointer">
-                      <input type="checkbox" className="rounded border-white/20 bg-white/5" />
-                      <span>Remember me</span>
-                    </label>
-                    <a href="#" className="text-krown-red hover:text-krown-red-light transition-colors">
-                      Forgot password?
-                    </a>
-                  </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <label className="flex items-center gap-2 text-white/50 cursor-pointer">
+                        <input type="checkbox" className="rounded border-white/20 bg-white/5" />
+                        <span>{language === 'fr' ? 'Se souvenir de moi' : 'Remember me'}</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => switchMode('forgot')}
+                        className="text-krown-red hover:text-krown-orange transition-colors"
+                      >
+                        {language === 'fr' ? 'Mot de passe oublié ?' : 'Forgot password?'}
+                      </button>
+                    </div>
 
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="w-full h-11 bg-krown-red text-white font-medium rounded-xl hover:bg-krown-red-dark transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-glow"
-                  >
-                    {isLoading ? 'Signing in...' : 'Sign In'}
-                  </button>
-                </form>
+                    <button
+                      type="submit"
+                      disabled={isLoading}
+                      className="w-full h-11 bg-krown-red text-white font-medium rounded-xl hover:bg-krown-red-dark transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-glow"
+                    >
+                      {isLoading
+                        ? language === 'fr'
+                          ? 'Connexion...'
+                          : 'Signing in...'
+                        : language === 'fr'
+                          ? 'Se Connecter'
+                          : 'Sign In'}
+                    </button>
 
-                {/* Sign Up Link */}
-                <p className="text-center text-white/50 text-sm mt-6">
-                  Don't have an account?{' '}
-                  <a href="#" className="text-krown-red hover:text-krown-red-light transition-colors font-medium">
-                    Sign up
-                  </a>
-                </p>
+                    <p className="text-center text-white/50 text-sm mt-5">
+                      {language === 'fr' ? 'Pas encore de compte ?' : "Don't have an account?"}{' '}
+                      <button
+                        type="button"
+                        onClick={() => switchMode('signup')}
+                        className="text-krown-red hover:text-krown-orange transition-colors font-medium"
+                      >
+                        {language === 'fr' ? 'Créer un compte' : 'Sign up'}
+                      </button>
+                    </p>
+                  </form>
+                )}
+
+                {mode === 'signup' && (
+                  <form onSubmit={handleSignUp} className="space-y-3.5">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs text-white/60 mb-1">
+                          {language === 'fr' ? 'Prénom' : 'First Name'}
+                        </label>
+                        <div className="relative">
+                          <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                          <input
+                            type="text"
+                            value={firstname}
+                            onChange={(e) => setFirstname(e.target.value)}
+                            placeholder="John"
+                            className="w-full h-10 pl-9 pr-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-krown-red/50"
+                            required
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-white/60 mb-1">
+                          {language === 'fr' ? 'Nom' : 'Last Name'}
+                        </label>
+                        <div className="relative">
+                          <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                          <input
+                            type="text"
+                            value={lastname}
+                            onChange={(e) => setLastname(e.target.value)}
+                            placeholder="Doe"
+                            className="w-full h-10 pl-9 pr-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-krown-red/50"
+                            required
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-white/60 mb-1">
+                        {language === 'fr' ? 'Nom d’utilisateur' : 'Username'}
+                      </label>
+                      <div className="relative">
+                        <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                        <input
+                          type="text"
+                          value={username}
+                          onChange={(e) => setUsername(e.target.value)}
+                          placeholder="johndoe"
+                          className="w-full h-10 pl-9 pr-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-krown-red/50"
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-white/60 mb-1">Email</label>
+                      <div className="relative">
+                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                        <input
+                          type="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="you@example.com"
+                          className="w-full h-10 pl-9 pr-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-krown-red/50"
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs text-white/60 mb-1">
+                          {language === 'fr' ? 'Mot de passe' : 'Password'}
+                        </label>
+                        <div className="relative">
+                          <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                          <input
+                            type="password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="••••••••"
+                            className="w-full h-10 pl-9 pr-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-krown-red/50"
+                            required
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-white/60 mb-1">
+                          {language === 'fr' ? 'Confirmer' : 'Confirm Password'}
+                        </label>
+                        <div className="relative">
+                          <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                          <input
+                            type="password"
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            placeholder="••••••••"
+                            className="w-full h-10 pl-9 pr-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-krown-red/50"
+                            required
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isLoading}
+                      className="w-full h-11 bg-krown-red text-white font-medium rounded-xl hover:bg-krown-red-dark transition-all duration-300 disabled:opacity-50 hover:shadow-glow mt-2"
+                    >
+                      {isLoading
+                        ? language === 'fr'
+                          ? 'Création...'
+                          : 'Creating account...'
+                        : language === 'fr'
+                          ? 'Créer mon compte'
+                          : 'Create Account'}
+                    </button>
+
+                    <p className="text-center text-white/50 text-sm mt-4">
+                      {language === 'fr' ? 'Vous avez déjà un compte ?' : 'Already have an account?'}{' '}
+                      <button
+                        type="button"
+                        onClick={() => switchMode('signin')}
+                        className="text-krown-red hover:text-krown-orange transition-colors font-medium"
+                      >
+                        {language === 'fr' ? 'Se connecter' : 'Sign in'}
+                      </button>
+                    </p>
+                  </form>
+                )}
+
+                {mode === 'forgot' && (
+                  <form onSubmit={handleForgot} className="space-y-4">
+                    <div>
+                      <label className="block text-sm text-white/60 mb-1.5">Email</label>
+                      <div className="relative">
+                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                        <input
+                          type="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="you@example.com"
+                          className="w-full h-11 pl-10 pr-4 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-krown-red/50"
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isLoading}
+                      className="w-full h-11 bg-krown-red text-white font-medium rounded-xl hover:bg-krown-red-dark transition-all duration-300 disabled:opacity-50 hover:shadow-glow"
+                    >
+                      {isLoading
+                        ? language === 'fr'
+                          ? 'Envoi en cours...'
+                          : 'Sending reset link...'
+                        : language === 'fr'
+                          ? 'Envoyer le lien'
+                          : 'Send Reset Link'}
+                    </button>
+
+                    <p className="text-center text-white/50 text-sm mt-4">
+                      <button
+                        type="button"
+                        onClick={() => switchMode('signin')}
+                        className="text-krown-red hover:text-krown-orange transition-colors font-medium"
+                      >
+                        ← {language === 'fr' ? 'Retour à la connexion' : 'Back to Sign In'}
+                      </button>
+                    </p>
+                  </form>
+                )}
               </div>
             </div>
           </motion.div>

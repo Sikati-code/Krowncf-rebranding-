@@ -40,9 +40,13 @@ export function preloadWatermark() {
 }
 
 export async function fetchOriginal(url: string): Promise<Blob> {
+  const resolved =
+    import.meta.env.DEV && /^https?:\/\/(www\.)?krowncf\.com\//i.test(url)
+      ? url.replace(/^https?:\/\/(www\.)?krowncf\.com/i, '/kcf-proxy')
+      : url;
   let res: Response;
   try {
-    res = await fetch(url, { mode: 'cors' });
+    res = await fetch(resolved, { mode: 'cors' });
   } catch {
     throw new DownloadError('Network error while fetching the design');
   }
@@ -83,41 +87,45 @@ export function saveBlob(blob: Blob, filename: string) {
 }
 
 /**
- * Alamy-style mark: a small white Krown logo, centred, at very low opacity with a
- * faint shadow so it still reads on white artwork, plus a slim footer strip
- * ("Krown Creative Factory · krowncf.com · ID").
+ * Clean centered KrownCF signature watermark (Logo + Brand Name) placed in the center
+ * of free downloads — visible without cluttering the entire UI.
  */
 function drawWatermark(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   mark: HTMLImageElement,
-  footer: string,
+  _footer: string,
 ) {
   const shortSide = Math.min(width, height);
-  const ratio = mark.naturalHeight / mark.naturalWidth;
+  const ratio = mark.naturalHeight / Math.max(1, mark.naturalWidth);
 
-  // Centred signature: ~34% of the image width, capped so tall art isn't dominated.
-  const markW = Math.min(width * 0.34, (height * 0.18) / ratio);
+  const markW = Math.min(width * 0.34, (height * 0.22) / ratio);
   const markH = markW * ratio;
-  ctx.save();
-  ctx.globalAlpha = 0.28;
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-  ctx.shadowBlur = Math.max(2, shortSide * 0.006);
-  ctx.drawImage(mark, (width - markW) / 2, (height - markH) / 2, markW, markH);
-  ctx.restore();
+  const cx = width / 2;
+  const cy = height / 2;
+  const fontSize = Math.max(14, Math.round(shortSide * 0.032));
+  const subSize = Math.max(10, Math.round(shortSide * 0.018));
 
-  // Footer strip.
-  const fontSize = Math.max(9, Math.round(shortSide * 0.022));
-  const stripH = Math.round(fontSize * 2.1);
   ctx.save();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
-  ctx.fillRect(0, height - stripH, width, stripH);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-  ctx.font = `500 ${fontSize}px "Inter", system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.globalAlpha = 0.36;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowBlur = Math.max(4, shortSide * 0.012);
+
+  // Centered KrownCF Logo
+  const logoY = cy - markH / 2 - fontSize * 0.7;
+  ctx.drawImage(mark, cx - markW / 2, logoY, markW, markH);
+
+  // Centered Brand Name right under the logo
+  ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(footer, width / 2, height - stripH / 2, width * 0.94);
+  ctx.textBaseline = 'top';
+  ctx.font = `800 ${fontSize}px "Montserrat", "Inter", system-ui, sans-serif`;
+  ctx.fillText('KROWN CREATIVE FACTORY', cx, logoY + markH + fontSize * 0.25, width * 0.85);
+
+  ctx.globalAlpha = 0.3;
+  ctx.font = `600 ${subSize}px "Inter", system-ui, sans-serif`;
+  ctx.fillText('krowncf.com', cx, logoY + markH + fontSize * 1.45, width * 0.8);
   ctx.restore();
 }
 

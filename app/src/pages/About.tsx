@@ -1,6 +1,5 @@
 import Header from '../components/Header';
 import Footer from '../components/Footer';
-import FloatingCTA from '../components/FloatingCTA';
 import AboutSection from '../sections/About';
 
 export default function AboutPage() {
@@ -13,7 +12,6 @@ export default function AboutPage() {
       </main>
       
       <Footer />
-      <FloatingCTA />
     </div>
   );
 }

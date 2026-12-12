@@ -1,6 +1,5 @@
 import Header from '../components/Header';
 import Footer from '../components/Footer';
-import FloatingCTA from '../components/FloatingCTA';
 import ContactSection from '../sections/Contact';
 
 export default function ContactPage() {
@@ -13,7 +12,6 @@ export default function ContactPage() {
       </main>
       
       <Footer />
-      <FloatingCTA />
     </div>
   );
 }
